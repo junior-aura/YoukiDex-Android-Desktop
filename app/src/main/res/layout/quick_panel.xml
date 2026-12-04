@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ClauDEX quick panel: levels and connections without the notification shade.
-     Touch targets are 48 dp or larger. 400 dp: five toggles at 12 sp cut
-     "Bluetooth" and "Modo PC" at 340 (measured on a TB311FU). -->
+     Touch targets are 48 dp or larger. The width is set in QuickPanel.show():
+     inflated without a parent, the root layout_width below is dropped. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="400dp"
     android:layout_height="wrap_content"
@@ -82,6 +82,7 @@
             android:id="@+id/qp_pcmode"
             style="@style/QuickPanelToggle"
             android:drawableTop="@drawable/ic_desktop"
+            android:drawableTint="#FFFFFFFF"
             android:text="@string/qp_pcmode"
             android:visibility="gone" />
 

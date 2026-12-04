@@ -72,7 +72,11 @@ class QuickPanel(
         if (isShowing) return
         val v = LayoutInflater.from(context).inflate(R.layout.quick_panel, null)
         ColorUtils.applyMainColor(context, prefs, v)
-        val params = Utils.makeWindowParams(-2, -2, context, fitNavInsets = true)
+        // the width goes here: inflated without a parent, the root's
+        // layout_width in the XML is dropped and the window wrapped its
+        // content - five toggles then cut "Bluet..." and "Modo..." (TB311FU)
+        val width = minOf(Utils.dpToPx(context, 400), context.resources.displayMetrics.widthPixels - Utils.dpToPx(context, 16))
+        val params = Utils.makeWindowParams(width, -2, context, fitNavInsets = true)
         params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
