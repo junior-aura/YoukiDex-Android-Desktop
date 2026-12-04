@@ -76,3 +76,17 @@ e9a98a9 05/10 A lasting notice while Shizuku is down, also when it was down at s
 - 2558 eventos de uso em 15 dias (de 44 a 314 por dia); **0 crashes do ClauDEX** em todo o período.
 - Shizuku disponível em **43%** do tempo de uso (97 h com ele, 130 h sem).
 - CPU de 0,03 a 0,05% de um núcleo; PSS de 100 a 120 MB.
+
+## Fase tablet: Lenovo TB311FU (04/12/2026 em diante)
+
+| Data | Rodada | Decisões e resultados |
+|---|---|---|
+| 04/12 | Linha de base | não é M10/Tab10: Lenovo, ZUI 17.5, Android 16, 3,7 GB; limpeza de 88 pacotes antes do ClauDEX |
+| 04/12 | Qual motor de janelas | fora do Modo PC a janela livre é a flutuante da ROM (escala, sempre por cima, `resize` quebrado); dentro dele é desktop de verdade. **Decisão do dono: o ClauDEX vira o cérebro do Modo PC** |
+| 04/12 | Fase 1 | o ClauDEX liga o Modo PC pelo Shizuku, cede a barra ao trilho, ajusta área e piso; lado a lado e expandir convertem janelas maximizadas |
+
+```
+1a2f4bc 04/12 The ROM's PC mode as the window engine; the dock steps aside for its taskbar
+827737c 04/12 PC mode: tile and expand take maximized windows; the dock re-settles after the switch
+4f12131 04/12 Quick panel: the width reaches the window; PC mode icon tinted like its neighbors
+```

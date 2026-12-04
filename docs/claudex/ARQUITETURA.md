@@ -26,6 +26,7 @@ Regra: **acessibilidade para ver e tocar, Shizuku para mover e saber a verdade d
 | `utils/EventJournal.kt` | diário persistente `Android/data/<pkg>/files/claudex-eventos.log` (256 KB, rotação) |
 | `panels/QuickPanel.kt` | painel rápido (níveis, conexões, pareados) |
 | `panels/SideRail.kt` | trilho lateral do retrato |
+| `server/PcModeTool.kt`, `utils/PcMode.kt`, `utils/DesktopMode.kt` | o Modo PC da ROM como motor de janelas (§9) |
 | `adapters/DockAppAdapter.kt`, `SwitcherAdapter.kt` | ícones da barra (selo, marca de aberto, arrastar para cima) e o alternador |
 
 Código novo vai **em arquivo próprio**; o `PerfectServer.kt` só recebe a ligação.
@@ -117,3 +118,52 @@ Armadilhas que já custaram caro, todas com correção no código:
 de estado (`focus`/`desktop`/`config`) trazem orientação, barra, Shizuku e todas as janelas na tela. É a
 primeira fonte para explicar o que o dono relata dias depois; o logcat só guarda horas. Para saber **por
 que** o processo morreu: `dumpsys activity exit-info com.youki.dex.claudex`.
+
+## 9. O Modo PC da ROM como motor de janelas (tablet Lenovo TB311FU, 04/12/2026)
+
+Medido num Lenovo TB311FU (ZUI 17.5, Android 16, 1920×1200, 240 dpi). Decisão do dono: **o ClauDEX vira o
+cérebro do Modo PC**, não o substituto dele.
+
+**Por quê.** Fora do Modo PC toda janela livre é a **janela flutuante da ROM**: sempre por cima e, para apps
+no modo "proporcional" (Chrome, apps Google), desenhada **em escala** (`scaleX=0.769`, bloco `OVF` no
+`am stack list`) com `am task resize` ignorado ou com a superfície parada. Dentro do Modo PC, a janela livre
+é janela de desktop: barra de título nativa (minimizar/maximizar/fechar), sem escala, sem "sempre por cima",
+e **`am task resize` obedece ao pixel**. A ROM oferece o modo livre por app em Configurações > Janela
+flutuante, mas só pela tela dela (a permissão `zui.permission.OVFREEFORM_CLIENT` é `signature|privileged`).
+
+**O que o Modo PC impõe.** Enquanto ligado, a ROM **esconde do PackageManager o filtro HOME de todos os
+outros apps**: o ClauDEX não pode ser a tela inicial (`not qualified for android.app.role.HOME`). Ao entrar, a
+ROM guarda a tela inicial em `system pcmode_cache_home_role` e a devolve ao sair; troca a navegação para 3
+botões e trava a paisagem. A barra de tarefas dela é declarada como **inset de navegação** (90 px), e a barra
+de título é um `captionBar` dentro do retângulo da tarefa.
+
+**Como o ClauDEX liga o modo.** O serviço é `ov_desktop_service` (`android.app.IOVDesktopManager`), e o
+`BinderService` dele **não checa permissão**. `server/PcModeTool.kt` roda **como shell** via
+`CLASSPATH=<apk> app_process / com.youki.dex.server.PcModeTool probe|set 0|1` (a receita do `ShellServer`) e
+chama `isPcDesktopFeatureEnabled`, `isUnderPcDesktopMode` e `setPcModeEnabled` **pelo nome**, por reflexão:
+um número de transação apontaria para outro método depois de uma atualização da ROM; um nome ausente falha
+fechado (`supported=false`). O `app_process` do shell não tem bloqueio de API oculta.
+
+| Arquivo | Papel |
+|---|---|
+| `server/PcModeTool.kt` | o lado shell: sonda e liga/desliga, uma linha de saída (`pcmode supported=… active=…`) |
+| `utils/PcMode.kt` | sonda uma vez por `Build.FINGERPRINT`; estado pela chave espelhada `system zui_pc_mode` (observável) ou, se a ROM negar a leitura, pelo serviço; **a última escolha vale** (`pcmode_wanted`: quem ligou/desligou por último, o dono na tela da ROM ou o ClauDEX) |
+| `utils/DesktopMode.kt` | `WMShell desktopmode moveTaskToDesk <id>`: tira uma tarefa de tela cheia para janela **na mesma tarefa** (relançar abria uma 2ª tarefa do Chrome); usado só se o `help` do WM Shell listar |
+
+**O que muda no ClauDEX com o modo ligado** (`PerfectServer`, só ligação):
+- `railMode()` = trilho do retrato **ou** Modo PC: a barra e a alça somem, o trilho da direita (favoritos,
+  Janelas, Opções) é a porta de entrada.
+- A área útil não desconta a barra que o trilho substituiu; dá `[0,0][1920,1110]` (sem barra de status; a
+  barra da ROM entra pelo inset de navegação).
+- O piso aprendido é guardado **por motor** (`freeform_min_top_<orientação>_pc`).
+- As tarefas da tela inicial são recalculadas quando o modo vira (o desktop e a barra da ROM são janelas de
+  app e deixavam a área de trabalho "ocupada").
+- O **maximizar** da barra de título põe a tarefa em `fullscreen`: lado a lado e expandir convertem as
+  maximizadas visíveis com `moveTaskToDesk` antes de agir.
+- Depois de cada virada, a barra é refeita aos 1,5 s e aos 4 s: o sinalizador muda antes da transição preta
+  da ROM terminar, e o inset de navegação ainda lia 90 px (a barra assentou 67 px acima do rodapé).
+- Botão **Modo PC** no painel rápido, só onde a sonda achou o recurso.
+
+**Medido com o build `827737c`:** ligado sozinho no vínculo do Shizuku (`probe -> supported=true`,
+`set 1 -> ret=true`); lado a lado de um Chrome **maximizado** com umas Configurações **minimizadas** deu
+`[0,0][960,1110]` + `[960,0][1920,1110]`; o painel desligou e religou o modo; zero crash.

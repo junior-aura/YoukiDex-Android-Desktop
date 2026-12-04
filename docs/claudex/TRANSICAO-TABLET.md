@@ -4,6 +4,12 @@ Escrito em 20/10/2026, ao fim da fase de testes no A05. O tablet (Multilaser M10
 não foi medido. Tudo aqui é **o que conferir**, não o que vai acontecer. Medir antes de concluir: um número
 de outro aparelho é hipótese até ser lido neste.
 
+> **Atualização (04/12/2026): o tablet titular é um Lenovo TB311FU** (ZUI 17.5, Android 16), não o M10 nem o
+> Tab10. O que este roteiro previa e o que se mediu lá está em `ARQUITETURA.md` §9: o Shizuku vive no cgroup
+> do adbd também ali (§1 confirmado); a barra repousou acima da navegação de gestos (`y=23`, §4 confirmado);
+> a hipótese dos ids da pílula no WM Shell **não vale** (a barra de título não aparece para a acessibilidade);
+> e o motor de janelas passou a ser o **Modo PC da ROM**.
+
 ## 0. Antes de instalar: retrato do aparelho (somente leitura)
 
 ```
