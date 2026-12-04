@@ -3105,6 +3105,12 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                 com.youki.dex.utils.PcMode.setWanted(sharedPreferences, now)
                 journalState("pcmode active=$now")
                 applyOrientationMode()
+                // measured on a TB311FU: the flag flips before the ROM's
+                // black transition ends, and leaving the mode the nav inset
+                // still read 90 px (its taskbar) - the dock settled 67 px
+                // above the screen bottom. Lay it out again once it settled.
+                launchHandler.postDelayed({ applyOrientationMode() }, 1500)
+                launchHandler.postDelayed({ applyOrientationMode() }, 4000)
             }
         }.start()
     }
@@ -5113,6 +5119,15 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             fun windows() = stackTasks(shizuku, includeHidden = true).distinctBy { it.id }
                 .filter { isFreeformTask(shizuku, it.id) }
                 .sortedBy { if (it.pkg == focused) 0 else 1 }
+            // ClauDEX: in the ROM's PC mode the caption's Maximize is a
+            // FULLSCREEN task - measured on a TB311FU, tiling a maximized
+            // Settings next to a Chrome window placed Chrome alone over the
+            // whole area. The maximized windows on screen become windows first.
+            if (pcModeActive) {
+                val full = stackTasks(shizuku).filter { taskWindowingMode(shizuku, it.id) == "fullscreen" }
+                full.forEach { com.youki.dex.utils.DesktopMode.moveToDesk(shizuku, it.id) }
+                if (full.isNotEmpty()) Thread.sleep(800)
+            }
             var tasks = windows()
             if (tasks.isEmpty()) {
                 // measured: "tile: 0 windows" over a fullscreen Pokemon GO - the
@@ -5175,7 +5190,10 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                 // measured on a SM-A055M: on a fullscreen Pokemon GO, expand did
                 // nothing (am task resize acts on windows only) and the owner
                 // pressed it three times. Make it a window that fills the area.
-                if (!convertToWindow(task.pkg)) {
+                // in the PC mode the WM Shell turns the same task into a window
+                val moved = pcModeActive && com.youki.dex.utils.DesktopMode.moveToDesk(shizuku, task.id)
+                if (moved) Thread.sleep(800)
+                if (!moved && !convertToWindow(task.pkg)) {
                     com.youki.dex.utils.EventJournal.log(context, "expand: ${task.pkg} fullscreen, would open a second task - left as is")
                     return@Thread
                 }

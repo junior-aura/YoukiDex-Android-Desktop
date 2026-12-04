@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ClauDEX quick panel: levels and connections without the notification shade.
-     Touch targets are 48 dp or larger. -->
+     Touch targets are 48 dp or larger. 400 dp: five toggles at 12 sp cut
+     "Bluetooth" and "Modo PC" at 340 (measured on a TB311FU). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="340dp"
+    android:layout_width="400dp"
     android:layout_height="wrap_content"
     android:background="@drawable/round_rect"
     android:elevation="16dp"

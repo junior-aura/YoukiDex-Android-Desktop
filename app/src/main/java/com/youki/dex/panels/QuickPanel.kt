@@ -176,6 +176,9 @@ class QuickPanel(
         pc.visibility = View.VISIBLE
         Thread {
             val on = PcMode.readActive(context)
+            // measured on a TB311FU: the icon showed dimmed with the mode ON,
+            // and a tap read it as on - journal what the panel saw
+            EventJournal.log(context, "quickpanel: pcmode shown active=$on")
             main.post { pc.alpha = if (on) 1f else 0.45f }
         }.start()
         pc.setOnClickListener {
