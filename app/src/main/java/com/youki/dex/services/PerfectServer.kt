@@ -1178,6 +1178,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         else
             Toast.makeText(context, R.string.start_message, Toast.LENGTH_LONG).show()
         applyOrientationMode()
+        setupPcMode()
         // started (or restarted by the system) while Shizuku was already down:
         // no "binder dead" will ever come, so check once it had time to bind
         launchHandler.postDelayed({
@@ -1835,7 +1836,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
 
     private fun showDock() {
         // ClauDEX: in portrait the side rail stands in for the dock
-        if (portraitRail()) { dock.visibility = View.GONE; dockHandle.visibility = View.GONE; return }
+        if (railMode()) { dock.visibility = View.GONE; dockHandle.visibility = View.GONE; return }
         dock.visibility = View.VISIBLE
         dockHandle.visibility = View.GONE
 
@@ -1942,7 +1943,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                     // Handle mode is the only mode now — it fully GONEs the dock window
                     // and shows a small, actually-visible handle button instead.
                     dock.visibility = View.GONE
-                    dockHandle.visibility = if (portraitRail()) View.GONE else View.VISIBLE
+                    dockHandle.visibility = if (railMode()) View.GONE else View.VISIBLE
                 }
             }
         }, delay.toLong())
@@ -3055,7 +3056,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         // Swipe mode removed — see hideDock() for why. Handle mode only now.
         if (!isPinned) {
             dock.visibility = View.GONE
-            dockHandle.visibility = if (portraitRail()) View.GONE else View.VISIBLE
+            dockHandle.visibility = if (railMode()) View.GONE else View.VISIBLE
         }
     }
 
@@ -3073,13 +3074,54 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         )
     }
 
-    private fun portraitRail(): Boolean =
-        resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT &&
-            sharedPreferences.getBoolean("portrait_side_rail", true)
+    /** The rail replaces the dock in portrait (owner, 29/09) and whenever the
+     *  ROM's PC mode is on: that mode brings its own taskbar (see utils/PcMode). */
+    private fun railMode(): Boolean = pcModeActive ||
+        (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT &&
+            sharedPreferences.getBoolean("portrait_side_rail", true))
+
+    // ── ClauDEX: the ROM's PC mode as the window engine (utils/PcMode.kt) ──
+    @Volatile private var pcModeActive = false
+    private var pcModeObserver: android.database.ContentObserver? = null
+
+    private fun setupPcMode() {
+        pcModeObserver = com.youki.dex.utils.PcMode.observe(this, launchHandler) { refreshPcMode() }
+        refreshPcMode()
+        val shizuku = ShizukoManager.getInstance(this)
+        shizuku.addOnGrantedListener("pcmode") { enterPcModeIfWanted() }
+        if (shizuku.hasPermission) enterPcModeIfWanted()
+    }
+
+    /** Reads the mode off the main thread, then lays the dock or the rail out. */
+    private fun refreshPcMode() {
+        Thread {
+            val now = com.youki.dex.utils.PcMode.readActive(this)
+            launchHandler.post {
+                if (now == pcModeActive) return@post
+                pcModeActive = now
+                homePackagesCache = null
+                // whoever switched it last - the owner in the ROM's screen or us -
+                // is what the next start restores
+                com.youki.dex.utils.PcMode.setWanted(sharedPreferences, now)
+                journalState("pcmode active=$now")
+                applyOrientationMode()
+            }
+        }.start()
+    }
+
+    /** On a Shizuku grant: enter the mode if this ROM has it and it is wanted. */
+    private fun enterPcModeIfWanted() {
+        Thread {
+            val pm = com.youki.dex.utils.PcMode
+            if (!pm.probe(this, sharedPreferences)) return@Thread
+            if (!pm.isWanted(sharedPreferences) || pm.readActive(this)) return@Thread
+            pm.set(this, true)
+        }.start()
+    }
 
     private fun applyOrientationMode() {
         if (!::dockLayout.isInitialized) return
-        if (portraitRail()) {
+        if (railMode()) {
             // even a pinned dock: it is what covered the nav buttons
             dock.visibility = View.GONE
             dockHandle.visibility = View.GONE
@@ -4530,15 +4572,24 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         scheduleOnDemandEval(900)
     }
 
-    private val homePackages: Set<String> by lazy {
-        packageManager.queryIntentActivities(
-            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0
-        )
+    // ClauDEX: recomputed when the PC mode flips. Measured on a TB311FU, the
+    // ROM shows a different HOME set in each mode: in PC mode only
+    // com.zui.desktoplauncher, whose desktop and taskbar are application
+    // windows - counted as apps, they made the desktop look busy.
+    @Volatile private var homePackagesCache: Set<String>? = null
+    private val homePackages: Set<String>
+        get() = homePackagesCache ?: computeHomePackages().also { homePackagesCache = it }
+
+    private fun computeHomePackages(): Set<String> {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val all = packageManager.queryIntentActivities(home, 0)
             // FallbackHome (Settings, priority -1000) is not a launcher: keep
             // Settings windows counted as apps.
             .filter { it.priority >= 0 }
             .mapNotNull { it.activityInfo?.packageName }
-            .toSet()
+            .toMutableSet()
+        try { packageManager.resolveActivity(home, 0)?.activityInfo?.packageName?.let { all.add(it) } } catch (e: Exception) {}
+        return all
     }
 
     /**
@@ -4578,7 +4629,11 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
      * shifted to top >= 55 - moved, not shrunk, so a window planned to the
      * bottom edge overflowed it by 10 px. No inset reports that value.
      */
-    private fun freeformMinTopKey() = "freeform_min_top_" + resources.configuration.orientation
+    // ClauDEX: per window engine too - the PC mode of a TB311FU has no status
+    // bar (work area [0,0][1920,1110]), so a floor learned outside it (59)
+    // would push every planned window 59 px down inside it, and vice versa.
+    private fun freeformMinTopKey() = "freeform_min_top_" + resources.configuration.orientation +
+        (if (pcModeActive) "_pc" else "")
 
     private fun freeformMinTop() = sharedPreferences.getInt(freeformMinTopKey(), 0)
 
@@ -5231,8 +5286,9 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         if (!gotInsets) area.top += DeviceUtils.getStatusBarHeight(context)
         // the window manager's own floor for freeform tops, once observed
         area.top = maxOf(area.top, freeformMinTop())
-        // a dock that stays on screen takes its edge; an on-demand one does not
-        if (isPinned || !isOnDemandDock()) {
+        // a dock that stays on screen takes its edge; an on-demand one does not,
+        // nor one the rail replaced (portrait, PC mode: its taskbar is a nav inset)
+        if (!railMode() && (isPinned || !isOnDemandDock())) {
             if (com.youki.dex.utils.DockPositionUtils.get(sharedPreferences) ==
                 com.youki.dex.utils.DockPositionUtils.Position.TOP)
                 area.top = maxOf(area.top, dockHeight)
@@ -5388,6 +5444,8 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         onDemandHandler.removeCallbacksAndMessages(null)
         try { quickPanel.dismiss() } catch (e: Exception) {}
         try { sideRail.disable() } catch (e: Exception) {}
+        com.youki.dex.utils.PcMode.unobserve(this, pcModeObserver)
+        ShizukoManager.getInstance(this).removeOnGrantedListener("pcmode")
         castManager?.destroy()
         DeviceUtils.hideStatusBar(this, false)
         // Previously broken (stuck in landscape until Force Stop): freezeRotation(true) is

@@ -24,6 +24,7 @@ import android.widget.Toast
 import com.youki.dex.R
 import com.youki.dex.utils.ColorUtils
 import com.youki.dex.utils.EventJournal
+import com.youki.dex.utils.PcMode
 import com.youki.dex.utils.ShizukoManager
 import com.youki.dex.utils.Utils
 
@@ -156,11 +157,34 @@ class QuickPanel(
             }
         }
         bt.setOnLongClickListener { openActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); true }
+        bindPcMode(v.findViewById(R.id.qp_pcmode))
         // measured: opening the shade in the same instant the panel closes lost
         // it (the ongoing tap collapsed it) - open it a moment later
         v.findViewById<TextView>(R.id.qp_notifications).setOnClickListener {
             dismiss()
             main.postDelayed({ onOpenShade() }, 150)
+        }
+    }
+
+    /**
+     * The ROM's PC mode (utils/PcMode), shown only where it was found. The
+     * switch takes ~1 s plus the ROM's own black transition; the panel closes
+     * at once because the mode rebuilds the screen under it.
+     */
+    private fun bindPcMode(pc: TextView) {
+        if (PcMode.knownSupported(prefs) != true) return
+        pc.visibility = View.VISIBLE
+        Thread {
+            val on = PcMode.readActive(context)
+            main.post { pc.alpha = if (on) 1f else 0.45f }
+        }.start()
+        pc.setOnClickListener {
+            if (!ShizukoManager.getInstance(context).hasPermission) {
+                Toast.makeText(context, R.string.qp_needs_shizuku, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            dismiss()
+            Thread { PcMode.set(context, !PcMode.readActive(context)) }.start()
         }
     }
 

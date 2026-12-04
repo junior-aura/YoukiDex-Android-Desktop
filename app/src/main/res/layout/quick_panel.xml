@@ -76,6 +76,14 @@
             android:drawableTop="@drawable/ic_bluetooth"
             android:text="@string/qp_bluetooth" />
 
+        <!-- ClauDEX: only where utils/PcMode found the ROM's PC mode -->
+        <TextView
+            android:id="@+id/qp_pcmode"
+            style="@style/QuickPanelToggle"
+            android:drawableTop="@drawable/ic_desktop"
+            android:text="@string/qp_pcmode"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/qp_notifications"
             style="@style/QuickPanelToggle"

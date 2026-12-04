@@ -862,5 +862,6 @@
     <string name="qp_connecting">conectando…</string>
     <string name="qp_not_connected">não conectou</string>
     <string name="qp_needs_shizuku">Precisa do Shizuku ativo</string>
+    <string name="qp_pcmode">Modo PC</string>
 
 </resources>
